@@ -46,7 +46,7 @@ AbletonChaosAgent/
 └── src/
     ├── ableton_bridge.py      # OSC client/server wrapper, session/clip telemetry, track & device tools
     └── agent.py               # Persona clash loop, habit dossier updates, CLI & timer runner
-
+```
 
 # Usage
 
