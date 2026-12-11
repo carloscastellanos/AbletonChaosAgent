@@ -48,4 +48,24 @@ AbletonChaosAgent/
     └── agent.py               # Persona clash loop, habit dossier updates, CLI & timer runner
 
 
+# Usage
+
+Run a single intervention (interactive trigger prompt):
+``` uv run python src/agent.py ```
+
+Run a single intervention with a specific trigger:
+``` uv run python src/agent.py --prompt "Push odd meters and strip clutter." ```
+
+Run automatically every 120 seconds (indefinitely until Ctrl+C):
+``` uv run python src/agent.py --every 120 ```
+
+Run a fixed number of timer loops (e.g., 3 loops every 90 seconds) and exit cleanly:
+``` uv run python src/agent.py --every 90 --loops 3 ```
+
+# Roadmap
+
+## Max for Live Device Loader
+Because AbletonOSC does not expose browser device loading directly, the next step is a lightweight Max for Live helper device listening over UDP ([udpreceive]) to load stock Ableton instruments and devices (such as Wavetable, Meld, Roar, etc) on demand from Python.
+
+
 created by Carlos Castellanos
