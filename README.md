@@ -52,7 +52,9 @@ AbletonChaosAgent/
 
 Run a single intervention (interactive trigger prompt):
 
-```text uv run python src/agent.py ```
+```text
+uv run python src/agent.py
+```
 
 Run a single intervention with a specific trigger:
 
