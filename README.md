@@ -52,19 +52,19 @@ AbletonChaosAgent/
 
 Run a single intervention (interactive trigger prompt):
 
-``` uv run python src/agent.py ```
+```text uv run python src/agent.py ```
 
 Run a single intervention with a specific trigger:
 
-``` uv run python src/agent.py --prompt "Push odd meters and strip clutter." ```
+```text uv run python src/agent.py --prompt "Push odd meters and strip clutter." ```
 
 Run automatically every 120 seconds (indefinitely until Ctrl+C):
 
-``` uv run python src/agent.py --every 120 ```
+```text uv run python src/agent.py --every 120 ```
 
 Run a fixed number of timer loops (e.g., 3 loops every 90 seconds) and exit cleanly:
 
-``` uv run python src/agent.py --every 90 --loops 3 ```
+```text uv run python src/agent.py --every 90 --loops 3 ```
 
 # Roadmap
 
