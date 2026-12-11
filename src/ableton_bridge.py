@@ -7,6 +7,7 @@ from pythonosc.udp_client import SimpleUDPClient
 
 class AbletonBridge:
 
+  # Sets up the OSC client and UDP listener server/thread to communicate with AbletonOSC.
   def __init__(self, host="127.0.0.1", send_port=11000, recv_port=11001):
     self.client = SimpleUDPClient(host, send_port)
     self._responses = {}
@@ -19,12 +20,16 @@ class AbletonBridge:
     self.server = ThreadingOSCUDPServer((host, recv_port), dispatcher)
     threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
+
+  # OSC server callback that receives incoming reply messages from AbletonOSC and stores or dispatches them for pending queries.
   def _on_message(self, address, *args):
     with self._lock:
       self._responses[address] = args
       if address in self._events:
         self._events[address].set()
 
+
+  # Sends an OSC message to Ableton and waits for the matching reply payload from the listener.
   def query(self, address, args=None, timeout=1.0):
     """Send an OSC query and wait briefly for AbletonOSC's reply on the same address."""
     args = args or []
@@ -40,7 +45,7 @@ class AbletonBridge:
     return None
 
   # --- Inspection ---
-
+  # Reads the current tempo, track names, mute states, and device names from the Live set.
   def get_session_state(self):
     tempo_res = self.query("/live/song/get/tempo")
     num_tracks_res = self.query("/live/song/get/num_tracks")
@@ -64,20 +69,23 @@ class AbletonBridge:
     return {"tempo": tempo, "tracks": tracks}
 
   # --- Interventions ---
-
+  # Sets the Ableton song tempo in BPM.
   def set_tempo(self, bpm: float):
     bpm = max(20.0, min(300.0, float(bpm)))
     self.client.send_message("/live/song/set/tempo", [bpm])
     return f"Tempo set to {bpm} BPM"
 
+  # Renames a track by index to a new string label
   def rename_track(self, track_index: int, new_name: str):
     self.client.send_message("/live/track/set/name", [int(track_index), str(new_name)])
-    return f"Track {track_index} renamed to '{new_name}'"
+    return f"Live track {int(track_index) + 1} renamed to '{new_name}'"
 
+  # Mutes or unmutes a track by index.
   def toggle_mute(self, track_index: int, mute: bool):
     self.client.send_message("/live/track/set/mute", [int(track_index), int(bool(mute))])
-    return f"Track {track_index} mute={bool(mute)}"
+    return f"Live track {int(track_index) + 1} mute={bool(mute)}"
 
+  # Creates or overwrites a MIDI clip with a given beat length and list of notes.
   def write_midi_clip(self, track_index: int, clip_index: int, length_beats: float, notes: list):
     """
         notes: list of dicts -> {"pitch": 60, "start": 0.0, "duration": 0.25, "velocity": 100}
@@ -109,8 +117,9 @@ class AbletonBridge:
     if len(flat_notes) > 2:
       self.client.send_message("/live/clip/add/notes", flat_notes)
 
-    return f"Wrote {len(notes)} notes into Track {t_idx}, Clip {c_idx} (length: {length_beats} beats)"
+    return f"Wrote {len(notes)} notes into Live track {int(t_idx) + 1}, Clip {(c_idx) + 1} (length: {length_beats} beats)"
 
+  # Lists parameter indices, names, current values, and min/max ranges for a device on a track.
   def get_device_params(self, track_index: int, device_index: int):
     names = self.query("/live/device/get/parameters/name", [int(track_index), int(device_index)])
     values = self.query("/live/device/get/parameters/value", [int(track_index), int(device_index)])
@@ -132,23 +141,27 @@ class AbletonBridge:
       })
     return params
 
+  # Sets a specific parameter value on a device.
   def tweak_device_param(self, track_index: int, device_index: int, param_index: int, value: float):
     self.client.send_message(
         "/live/device/set/parameter/value",
         [int(track_index), int(device_index), int(param_index), float(value)],
     )
-    return f"Set Track {track_index} Device {device_index} Param {param_index} -> {value}"
+    return f"Set LIve track {int(track_index) + 1} Device {int(device_index) + 1} Param {int(param_index) + 1} -> {value}"
 
+  # Creates a new MIDI track at the specified index (or -1 to append at the end).
   def create_midi_track(self, index: int = -1):
     self.client.send_message("/live/song/create_midi_track", [int(index)])
     time.sleep(0.15)
-    return f"Created new MIDI track at index {index}"
+    return f"Created new MIDI track at Track {index + 1}"
 
+  # Duplicates an existing track along with its devices.
   def duplicate_track(self, track_index: int):
     self.client.send_message("/live/song/duplicate_track", [int(track_index)])
     time.sleep(0.15)
-    return f"Duplicated track {track_index}"
+    return f"Duplicated Live track {int(track_index) + 1}"
 
+  # Deletes a track by index while protecting the last remaining track in the set.
   def delete_track(self, track_index: int):
     num_tracks_res = self.query("/live/song/get/num_tracks")
     num_tracks = num_tracks_res[0] if num_tracks_res else 0
@@ -156,6 +169,62 @@ class AbletonBridge:
       return "Refused: cannot delete the last remaining track."
     self.client.send_message("/live/song/delete_track", [int(track_index)])
     time.sleep(0.15)
-    return f"Deleted track {track_index}"
+    return f"Deleted Live track {int(track_index) + 1}"
+
+  # Scans active MIDI clips to summarize clip lengths, note density per beat, and used pitch classes
+  def get_clip_summary(self, max_tracks: int = 8, max_slots: int = 4):
+    """Gather light MIDI clip stats (lengths, note counts, pitch classes) for habit tracking."""
+    num_tracks_res = self.query("/live/song/get/num_tracks")
+    num_tracks = min(num_tracks_res[0] if num_tracks_res else 0, max_tracks)
+
+    clips_found = []
+    pitch_classes = set()
+    total_notes = 0
+    total_beats = 0.0
+
+    for t_idx in range(num_tracks):
+      for c_idx in range(max_slots):
+        has_clip = self.query("/live/clip_slot/get/has_clip", [t_idx, c_idx])
+        if not has_clip or len(has_clip) < 3 or not has_clip[2]:
+          continue
+
+        length_res = self.query("/live/clip/get/length", [t_idx, c_idx])
+        notes_res = self.query("/live/clip/get/notes", [t_idx, c_idx])
+
+        length = float(length_res[2]) if length_res and len(length_res) > 2 else 0.0
+        # AbletonOSC /live/clip/get/notes returns [track, clip, num_notes, pitch, start, dur, vel, mute, ...]
+        raw = list(notes_res[3:]) if notes_res and len(notes_res) > 3 else []
+        note_count = 0
+        for i in range(0, len(raw) - 4, 5):
+          pitch = int(raw[i])
+          mute = int(raw[i + 4])
+          if not mute:
+            note_count += 1
+            pitch_classes.add(pitch % 12)
+
+        total_notes += note_count
+        total_beats += max(length, 0.0)
+        clips_found.append({
+            "track": t_idx,
+            "slot": c_idx,
+            "length_beats": round(length, 2),
+            "notes": note_count,
+        })
+
+    note_names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+    density = round(total_notes / total_beats, 2) if total_beats > 0 else 0.0
+
+    return {
+        "active_clips": clips_found[:12],
+        "notes_per_beat": density,
+        "pitch_classes": [note_names[p] for p in sorted(pitch_classes)],
+    }
+
+  # Shuts down and closes the UDP listener server cleanly when finished.
+  def close(self):
+    if hasattr(self, "server") and self.server:
+      self.server.shutdown()
+      self.server.server_close()
+
 
 

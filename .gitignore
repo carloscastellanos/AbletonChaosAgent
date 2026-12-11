@@ -6,3 +6,5 @@
 .venv
 __pycache__/
 *.pyc
+user_profile.json
+session_manifesto.log
