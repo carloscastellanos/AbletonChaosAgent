@@ -84,10 +84,12 @@ uv run python src/agent.py --every 90 --loops 3
 ## Master-Track Max for Live Command Device
 
 Build a dedicated Max for Live device sitting on the Master track that communicates bidirectionally with Python over local UDP ([udpsend] / [udpreceive]), featuring:
-- a prominent "SUMMON" button to trigger an immediate agent intervention on demand from Live.
-- a live UI feed displaying the personas arguing and splitting actions during a clash.
-- a "LOCK TRACK" toggle so protected tracks (such as a kick drum or anchor bus) cannot be muted, deleted, overwritten, or altered by a persona.
-- direct [live.object] and [live.path] hooks to expose Ableton Live API properties and actions that AbletonOSC does not cover.
+- Running the agent via a GUI directly from Ableton Live without using command line, including: 
+    - a prominent "SUMMON" button to trigger an immediate agent intervention on demand from Live.
+    - setting agent parameters (e.g. number of loops, length (in secs) of loops, custom prompts, etc)
+    - a live UI feed displaying the personas arguing and splitting actions during a clash.
+    - a "LOCK TRACK" toggle so protected tracks (such as a kick drum or anchor bus) cannot be muted, deleted, overwritten, or altered by a persona.
+    - direct [live.object] and [live.path] hooks to expose Ableton Live API properties and actions that AbletonOSC does not cover.
 
 ## Audio-Generation Tooling
 
