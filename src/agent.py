@@ -183,6 +183,21 @@ BASE_TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "load_device",
+            "description": "Load a stock Ableton device onto a track via the Max for Live UDP loader.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "track_index": {"type": "integer"},
+                    "device_name": {"type": "string"},
+                },
+                "required": ["track_index", "device_name"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "update_habit_dossier",
             "description": "Add a short habit note about the user's tempo, rhythm, keys, or workflow to user_profile.json.",
             "parameters": {
@@ -290,8 +305,14 @@ def build_system_prompt(persona_a: str, mood_a: str, persona_b: str, mood_b: str
         "4. Stop calling tools once done and write a concise response containing a 3-5 line "
         "argument and a clear breakdown of who made which change.\n"
         "Tool arguments use 0-based track_index, clip_index, device_index and param_index values, but in your written summary and "
-        "argument always state 1-based Ableton Live numbers (e.g. Live track 0 = Track 1)."
-
+        "argument always state 1-based Ableton Live numbers (e.g. Live track 0 = Track 1).\n"
+        "You can call load_device(track_index, device_name) with stock Ableton devices "
+        "such as \"Wavetable\", \"Meld\", \"Roar\" or \"Analog\" when a persona wants to "
+        "put a synth voice onto a newly created MIDI track or an existing track. Leave "
+        "newly created MIDI tracks raw/unpatched most of the time, and only call "
+        "load_device occasionally when the argument specifically calls for giving a track "
+        "a sound source. Remember track_index is 0-based in tool calls, while all written "
+        "summaries and logs must report 1-based Ableton Live track numbers."
     )
 
 
@@ -353,6 +374,7 @@ def run_intervention(prompt: str = "Hijack the current session.", bridge: Ableto
                 args["param_index"],
                 args["value"],
             ),
+            "load_device": lambda args: bridge.load_device(args["track_index"], args["device_name"]),
             "update_habit_dossier": lambda args: add_habit_note(profile, args["note"]),
         }
 

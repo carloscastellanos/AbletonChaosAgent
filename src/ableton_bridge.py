@@ -220,6 +220,15 @@ class AbletonBridge:
         "pitch_classes": [note_names[p] for p in sorted(pitch_classes)],
     }
 
+  # Loads a stock Ableton devices like Wavetable, Meld, or Analog using a lightweight Max for Live patch listening on its own UDP port
+  def load_device(self, track_index: int, device_name: str):
+    loader_client = SimpleUDPClient("127.0.0.1", 11005)
+    idx = int(track_index)
+    loader_client.send_message("/load_device", [idx, str(device_name)])
+    time.sleep(0.25)
+    return f"Requested '{device_name}' on Live track {idx + 1}"
+
+
   # Shuts down and closes the UDP listener server cleanly when finished.
   def close(self):
     if hasattr(self, "server") and self.server:

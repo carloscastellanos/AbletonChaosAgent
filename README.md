@@ -12,7 +12,7 @@ AbletonChaosAgent is an autonomous DIY/punk/anarchist co-creator for **Ableton L
 - **OS & DAW:** macOS Sequoia, Ableton Live 12.2.6 Suite
 - **Runtime & Package Manager:** Python 3.15.2 with `uv`
 - **DAW Bridge:** AbletonOSC (MIDI Remote Script) over UDP
-- **LLM Gateway:** OpenRouter (`OPENROUTER_API_KEY`, configurable `OPENROUTER_MODEL` such as `nvidia/nemotron-3-ultra-550b-a55b:free` or `openai/gpt-5.4-mini`)
+- **LLM Gateway:** OpenRouter (`OPENROUTER_API_KEY`, configurable `OPENROUTER_MODEL`)
 - **Config & State:** `python-dotenv`, `user_profile.json`, `session_manifesto.log`
 
 ## Personas & Moods
@@ -24,6 +24,10 @@ Each intervention stages a clash between two personas that argue over what to do
 - **DIALECTIC (Theorist):** Targets structural assumptions and DAW conventions. Spawns new MIDI tracks (often left unpatched as raw/contingent paths), duplicates existing instrument tracks to create counter-forces, and renames tracks with sharp labels.
 
 Each turn, the active personas also draw shifting moods—such as **collaborative**, **contrarian**, **neurotic** (fixating anxiously on a past tempo, loop length, or detail), or **forgetful** (blurring or overlooking parts of the session or history).
+
+## Max for Live Device Loader
+
+`AbletonAgentLoader` listens over local UDP on port `11005` (`[udpreceive 11005]` -> `[route /load_device]` -> `[js device_loader.js]`) and uses the Live Object Model (`live_app` -> `browser` -> `load_item`) to load stock Ableton devices—such as **Wavetable**, **Meld**, and **Roar**—onto target tracks on demand via `load_device(track_index, device_name)`.
 
 ## Persistent Habit Model & Logs
 
@@ -38,14 +42,15 @@ AbletonOSC uses **0-based** indices for tracks, clip slots, devices, and device 
 
 ```text
 AbletonChaosAgent/
-├── .env
+└── AbletonAgentLoader/
+    ├── AbletonAgentLoader.amxd # Max for Live UDP device loader 
 ├── .gitignore
 ├── README.md
-├── session_manifesto.log      # Generated at runtime
-├── user_profile.json          # Generated at runtime
+├── session_manifesto.log       # Generated at runtime
+├── user_profile.json           # Generated at runtime
 └── src/
-    ├── ableton_bridge.py      # OSC client/server wrapper, session/clip telemetry, track & device tools
-    └── agent.py               # Persona clash loop, habit dossier updates, CLI & timer runner
+    ├── ableton_bridge.py       # OSC client/server wrapper, session/clip telemetry, track & device tools
+    └── agent.py                # Persona clash loop, habit dossier updates, CLI & timer runner
 ```
 
 # Usage
@@ -76,9 +81,17 @@ uv run python src/agent.py --every 90 --loops 3
 
 # Roadmap
 
-## Max for Live Device Loader
+## Master-Track Max for Live Command Device
 
-Because AbletonOSC does not expose browser device loading directly, the next step is a lightweight Max for Live helper device listening over UDP ([udpreceive]) to load stock Ableton instruments and devices (such as Wavetable, Meld, Roar, etc) on demand from Python.
+Build a dedicated Max for Live device sitting on the Master track that communicates bidirectionally with Python over local UDP ([udpsend] / [udpreceive]), featuring:
+- a prominent "SUMMON" button to trigger an immediate agent intervention on demand from Live.
+- a live UI feed displaying the personas arguing and splitting actions during a clash.
+- a "LOCK TRACK" toggle so protected tracks (such as a kick drum or anchor bus) cannot be muted, deleted, overwritten, or altered by a persona.
+- direct [live.object] and [live.path] hooks to expose Ableton Live API properties and actions that AbletonOSC does not cover.
+
+## Audio-Generation Tooling
+
+Integrate external or local audio-generation tools (such as Stable Audio) to render raw samples/textures on demand and route them into the session.
 
 
 created by Carlos Castellanos
