@@ -27,7 +27,7 @@ Each turn, the active personas also draw shifting moods—such as **collaborativ
 
 ## Max for Live Device Loader
 
-`AbletonAgentLoader` listens over local UDP on port `11005` (`[udpreceive 11005]` -> `[route /load_device]` -> `[js device_loader.js]`) and uses the Live Object Model (`live_app` -> `browser` -> `load_item`) to load stock Ableton devices—such as **Wavetable**, **Meld**, and **Roar**—onto target tracks on demand via `load_device(track_index, device_name)`.
+`AbletonAgentLoader` listens over local UDP on port `11005` (`[udpreceive 11005]` -> `[route /load_device]` -> `[js device_loader.js]`) and uses the Live Object Model (`live_app` -> `browser` -> `load_item`) to load stock Ableton devices—such as **Wavetable**, **Meld**, and **Roar**—onto target tracks on demand via `load_device(track_index, device_name)`. Drop this onto any Ableton Live track to use it as a control track.
 
 ## Persistent Habit Model & Logs
 
