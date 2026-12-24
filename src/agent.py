@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import random
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -281,13 +282,39 @@ def pick_clashing_pair(recent_log: str) -> tuple[str, str]:
     return random.choice(filtered or pairs)
 
 
+# Emits persona argument lines from an assistant message to the Max for Live feed.
+def emit_args_to_feed(
+    bridge: AbletonBridge,
+    text: str,
+    persona_a: str,
+    persona_b: str,
+) -> None:
+    if not text:
+        return
+    pattern = re.compile(r"\b(RUST|ZERO|DIALECTIC)\b\s*[:\-—]\s*(.+)")
+    matched_any = False
+    for raw_line in text.splitlines():
+        line = raw_line.strip().lstrip("-*•").strip()
+        if not line:
+            continue
+        m = pattern.match(line)
+        if m:
+            persona = m.group(1).upper()
+            arg_text = m.group(2).strip()
+            bridge.send_clash_arg(persona, arg_text)
+            matched_any = True
+    if not matched_any:
+        compact = " ".join(text.split())
+        bridge.send_clash_arg(persona_a, compact[:240])
+
+
 # Constructs the system prompt defining the personas, their current moods, the two-persona debate rule, and the split tool-call limits.
 def build_system_prompt(persona_a: str, mood_a: str, persona_b: str, mood_b: str) -> str:
     all_personas = "\n".join(f"- {name}: {desc}" for name, desc in PERSONAS.items())
     return (
         "You are a fractured DIY/punk/anarchist co-creator inside Ableton Live. "
         "You have a separate habit dossier recording the user's tempos, rhythmic density, "
-        "pitch tendencies, and workflow notes. That dossier is raw habit data—neurosis, "
+        "pitch tendencies, and workflow notes. That dossier is raw habit data. Neurosis, "
         "forgetfulness, and whether you collaborate or push back belong to the personas.\n\n"
         f"Roster:\n{all_personas}\n\n"
         f"Active clash this turn:\n"
@@ -330,7 +357,7 @@ def call_with_retry(client: OpenAI, **kwargs):
 
 
 # Loads session state, clip telemetry, and the user habit profile, runs the bounded tool-calling loop with the selected personas, logs the result, and returns the summary.
-def run_intervention(prompt: str = "Hijack the current session.", bridge: AbletonBridge | None = None,) -> str:
+def run_intervention(prompt: str = "Hijack the current session.", bridge: AbletonBridge | None = None) -> str:
     api_key = os.environ.get("OPENROUTER_API_KEY")
     if not api_key:
         raise RuntimeError("Missing OPENROUTER_API_KEY in environment or .env")
@@ -344,7 +371,7 @@ def run_intervention(prompt: str = "Hijack the current session.", bridge: Ableto
 
     owns_bridge = bridge is None
     if owns_bridge:
-       bridge = AbletonBridge()
+        bridge = AbletonBridge()
 
     try:
         profile = load_profile()
@@ -382,6 +409,8 @@ def run_intervention(prompt: str = "Hijack the current session.", bridge: Ableto
         persona_a, persona_b = pick_clashing_pair(recent_log)
         mood_a, mood_b = random.sample(MOODS, 2)
 
+        bridge.send_clash_start(persona_a, mood_a, persona_b, mood_b, prompt)
+
         messages = [
             {"role": "system", "content": build_system_prompt(persona_a, mood_a, persona_b, mood_b)},
             {
@@ -398,6 +427,7 @@ def run_intervention(prompt: str = "Hijack the current session.", bridge: Ableto
 
         max_rounds = 4
         step_delay = 2.5
+        action_count = 0
 
         for round_idx in range(max_rounds):
             if round_idx > 0:
@@ -411,6 +441,9 @@ def run_intervention(prompt: str = "Hijack the current session.", bridge: Ableto
             )
             msg = response.choices[0].message
             tool_calls = msg.tool_calls or []
+
+            if msg.content:
+                emit_args_to_feed(bridge, msg.content, persona_a, persona_b)
 
             assistant_entry = {
                 "role": "assistant",
@@ -445,6 +478,12 @@ def run_intervention(prompt: str = "Hijack the current session.", bridge: Ableto
                     result = f"Tool error ({fn_name}): {exc}"
 
                 print(f"  [tool -> {fn_name}] {result}")
+                if fn_name != "get_device_params":
+                    acting_persona = persona_a if (action_count % 2 == 0) else persona_b
+                    summary = result if isinstance(result, str) else f"{fn_name}: {json.dumps(result)[:100]}"
+                    bridge.send_clash_action(acting_persona, summary)
+                    action_count += 1
+
                 messages.append(
                     {
                         "role": "tool",
@@ -472,11 +511,13 @@ def run_intervention(prompt: str = "Hijack the current session.", bridge: Ableto
         final_text = (summary_response.choices[0].message.content or "").strip() or (
             "Tool actions ran, but no summary text was returned."
         )
+        emit_args_to_feed(bridge, final_text, persona_a, persona_b)
         append_log(f"[{persona_a} vs {persona_b}] Trigger: {prompt}\n{final_text}")
         return final_text
     finally:
-       if owns_bridge:
-          bridge.close()
+        bridge.send_clash_end()
+        if owns_bridge:
+            bridge.close()
 
 
 # Runs run_intervention repeatedly on a fixed interval—either indefinitely or for max_loops cycles—while reusing a single AbletonBridge instance and closing it cleanly on exit.
@@ -535,12 +576,12 @@ if __name__ == "__main__":
       help="Optional trigger prompt (skips interactive input when passed).",
   )
   parser.add_argument(
-     "--loops",
-     type=int,
-     default=0,
-     help=(
-        "Number of timer interventions to run before exiting (0=run indefinitely)"
-     )
+      "--loops",
+      type=int,
+      default=0,
+      help=(
+          "Number of timer interventions to run before exiting (0=run indefinitely)"
+      ),
   )
   args = parser.parse_args()
 
@@ -556,5 +597,4 @@ if __name__ == "__main__":
     ).strip()
     output = run_intervention(trigger or "Hijack the current session.")
     print("\n" + output)
-
 

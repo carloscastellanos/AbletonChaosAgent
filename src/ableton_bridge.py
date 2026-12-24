@@ -7,9 +7,17 @@ from pythonosc.udp_client import SimpleUDPClient
 
 class AbletonBridge:
 
-  # Sets up the OSC client and UDP listener server/thread to communicate with AbletonOSC.
-  def __init__(self, host="127.0.0.1", send_port=11000, recv_port=11001):
+  # Sets up the OSC client, Max for Live UDP client, and UDP listener server/thread.
+  def __init__(
+      self,
+      host="127.0.0.1",
+      send_port=11000,
+      recv_port=11001,
+      m4l_host="127.0.0.1",
+      m4l_port=11005,
+  ):
     self.client = SimpleUDPClient(host, send_port)
+    self.m4l_client = SimpleUDPClient(m4l_host, m4l_port)
     self._responses = {}
     self._events = {}
     self._lock = threading.Lock()
@@ -20,14 +28,12 @@ class AbletonBridge:
     self.server = ThreadingOSCUDPServer((host, recv_port), dispatcher)
     threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-
   # OSC server callback that receives incoming reply messages from AbletonOSC and stores or dispatches them for pending queries.
   def _on_message(self, address, *args):
     with self._lock:
       self._responses[address] = args
       if address in self._events:
         self._events[address].set()
-
 
   # Sends an OSC message to Ableton and waits for the matching reply payload from the listener.
   def query(self, address, args=None, timeout=1.0):
@@ -43,6 +49,34 @@ class AbletonBridge:
       with self._lock:
         return self._responses.get(address)
     return None
+
+  # --- Persona Feed Emitters (Max for Live) ---
+  def send_clash_start(
+      self,
+      persona_a: str,
+      mood_a: str,
+      persona_b: str,
+      mood_b: str,
+      trigger: str = "manual",
+  ):
+    trig = " ".join(str(trigger).split())[:80]
+    self.m4l_client.send_message(
+        "/clash_start",
+        [str(persona_a), str(mood_a), str(persona_b), str(mood_b), trig],
+    )
+
+  def send_clash_arg(self, persona: str, text: str):
+    cleaned = " ".join(str(text).split())[:240]
+    if cleaned:
+      self.m4l_client.send_message("/clash_arg", [str(persona), cleaned])
+
+  def send_clash_action(self, persona: str, summary: str):
+    cleaned = " ".join(str(summary).split())[:140]
+    if cleaned:
+      self.m4l_client.send_message("/clash_action", [str(persona), cleaned])
+
+  def send_clash_end(self):
+    self.m4l_client.send_message("/clash_end", [])
 
   # --- Inspection ---
   # Reads the current tempo, track names, mute states, and device names from the Live set.
@@ -104,14 +138,14 @@ class AbletonBridge:
       time.sleep(0.05)
 
     # AbletonOSC add/notes expects: track_id, clip_id, pitch, start_time, duration, velocity, mute
-    flat_notes = [t_idx, c_idx]
+    flat_notes: list[float] = [t_idx, c_idx]
     for n in notes:
       flat_notes.extend([
-          int(n["pitch"]),
-          float(n["start"]),
-          float(n["duration"]),
-          int(n.get("velocity", 100)),
-          0,  # mute = False
+        int(n["pitch"]),
+        float(n["start"]),
+        float(n["duration"]),
+        int(n.get("velocity", 100)),
+        0,  # mute = False
       ])
 
     if len(flat_notes) > 2:
@@ -147,7 +181,7 @@ class AbletonBridge:
         "/live/device/set/parameter/value",
         [int(track_index), int(device_index), int(param_index), float(value)],
     )
-    return f"Set LIve track {int(track_index) + 1} Device {int(device_index) + 1} Param {int(param_index) + 1} -> {value}"
+    return f"Set Live track {int(track_index) + 1} Device {int(device_index) + 1} Param {int(param_index) + 1} -> {value}"
 
   # Creates a new MIDI track at the specified index (or -1 to append at the end).
   def create_midi_track(self, index: int = -1):
@@ -220,20 +254,21 @@ class AbletonBridge:
         "pitch_classes": [note_names[p] for p in sorted(pitch_classes)],
     }
 
-  # Loads a stock Ableton devices like Wavetable, Meld, or Analog using a lightweight Max for Live patch listening on its own UDP port
+  # Loads a stock Ableton device onto a track via the shared Max for Live UDP client.
   def load_device(self, track_index: int, device_name: str):
-    loader_client = SimpleUDPClient("127.0.0.1", 11005)
     idx = int(track_index)
-    loader_client.send_message("/load_device", [idx, str(device_name)])
+    self.m4l_client.send_message("/load_device", [idx, str(device_name)])
     time.sleep(0.25)
     return f"Requested '{device_name}' on Live track {idx + 1}"
 
-
-  # Shuts down and closes the UDP listener server cleanly when finished.
+  # Shuts down and closes the UDP listener server and Max for Live socket cleanly when finished.
   def close(self):
+    m4l_sock = getattr(self.m4l_client, "_sock", None)
+    if m4l_sock is not None:
+      try:
+        m4l_sock.close()
+      except OSError:
+        pass
     if hasattr(self, "server") and self.server:
       self.server.shutdown()
       self.server.server_close()
-
-
-

@@ -95,5 +95,29 @@ Build a dedicated Max for Live device sitting on the Master track that communica
 
 Integrate external or local audio-generation tools (such as Stable Audio) to render raw samples/textures on demand and route them into the session.
 
+## Typed Tooling, Orchestration & Guardrails
+
+- **Pydantic Tool Schemas & True Attribution:** Replace raw `BASE_TOOLS` JSON schemas and mechanical alternating attribution (`action_count % 2`) with Pydantic-validated tool inputs (0-based indices, safe parameter bounds, no `value` property on `load_device`) and a required `persona` field so `persona_feed.js` displays the true acting persona.
+- **Structured State & Graph Orchestration (LangGraph / Pydantic AI):** Model each intervention as an explicit state object (`persona_a`, `mood_a`, `persona_b`, `mood_b`, `locked_tracks`, dialogue lines, and executed actions) instead of regex-parsing markdown lines out of assistant text, enabling durable checkpoints and human-in-the-loop approval gates.
+- **Guardrails & Model Routing:** Enforce `LOCK TRACK` protections inside `AbletonBridge` / tool wrappers rather than relying on prompts alone, and route different stages to different OpenRouter (or local) models via `https://openrouter.ai/api/v1`—e.g., fast/low-cost models for `user_profile.json` summaries and stronger models for persona clashes.
+
+## Modular Persona Plugins, Skills & Domain Adaptation
+
+- **Global vs. Persona-Specific Skills:** Split shared studio/DSP knowledge from character behavior so any agent can draw on core craft skills regardless of persona:
+  - **Global `skills/`:** Reusable DAW and sound-design playbooks (e.g., `skills/fm-drum-transients/SKILL.md`, `skills/ableton-stock-devices/SKILL.md`, `skills/harmonic-revoicing/SKILL.md`) loaded by the executor—and optionally referenced by the voice stage—for any active persona.
+  - **Persona `SKILL.md`:** Lives inside each persona folder to define voice, chaos bias, mood framing, and oblique creative habits—while core invariants (0-based OSC vs. 1-based reporting, `LOCK TRACK`) remain enforced in Python.
+- **Drop-in Persona Plugin System (`personas/*/`):** Move personas out of hardcoded Python dictionaries into self-contained plugin folders so users can add new voices without modifying core code:
+  - **Tier 1 — Declarative Plugin (default, required):** `persona.toml` (ID, label, UI color hex/badge, mood pool, preferred `global_skills`, optional `voice_provider`/`voice_model`/`lora_adapter`, and soft tool preferences/exclusions) + `SKILL.md`. Works out of the box with OpenRouter with zero training required.
+  - **Tier 2 — Grounded Corpus (no fine-tuning required):** Optional local `.md`/`.txt` excerpts in `personas/<name>/corpus/` (e.g., philosophy, Marxist theory, nihilist literature, culinary notes) injected via lightweight RAG/sampling for grounded tangents—usable on its own **without** curating a LoRA dataset or fine-tuning a LoRA adapter.
+  - **Tier 3 — Optional LoRA Adapter (power user):** An optional `lora_adapter` path/tag pointing to weights under `adapters/` (e.g., via MLX or Ollama) so users can fine-tune specific flagship personas on domain texts and dialogue-to-action pairs without forcing every community plugin to ship model weights.
+- **Dynamic UI Colors:** Extend `/clash_start` (or add a `/persona_palette` message) so `persona_feed.js` automatically assigns badge colors for user-added plugins.
+- **Split Voice Model + Executor:** Decouple creative/ideological dialogue from strict tool execution—allowing an optional local LoRA voice/tangent model (or OpenRouter model with `corpus/` excerpts and persona `SKILL.md`) to generate the clash dialogue while a reliable OpenRouter tool-calling executor applies global `skills/` and translates the argument into validated `AbletonBridge` calls and 1-based logs.
+
+## Developer Tooling & Optional MCP Layer
+
+- **OpenCode Guardrails (`AGENTS.md`):** Maintain a repo-root `AGENTS.md` capturing `uv` usage, OpenRouter configuration, 0-based vs. 1-based indexing rules, UDP port allocation (`11000`/`11001` for AbletonOSC, `11005` for `AbletonAgentLoader.amxd`), and `AbletonBridge` socket lifecycle rules.
+- **Optional FastMCP Wrapper:** Keep the autonomous timer loop and Master-track M4L device talking directly over UDP, with the option to wrap `AbletonBridge` in a thin `FastMCP` server later for interactive DAW control from OpenCode or other MCP-aware clients.
+
+
 
 created by Carlos Castellanos
